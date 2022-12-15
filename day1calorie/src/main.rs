@@ -15,8 +15,7 @@ fn main() {
         process::exit(1);
     });
 
-    let mut best_index: i32 = 0;
-    let mut best_value: i32 = 0;
+    let mut vec = Vec::new();
     let mut current_index: i32 = 0;
     let mut current_value: i32 = 0;
 
@@ -27,20 +26,21 @@ fn main() {
             if let Ok(l) = line {
                 if l.len() == 0 {
                     println!("Found blank line");
-                    if current_value > best_value {
-                        best_value = current_value;
-                        best_index = current_index;
-                    }
+                    vec.push(Elf { index: current_index as u32, calories: current_value as u32} );
                     current_value = 0;
                     current_index = current_index + 1;
                 } else {
-                    println!("{}", l);
+                    // println!("{}", l);
                     let line_int = l.parse::<i32>().unwrap();
                     current_value = current_value + line_int;
                 }
             }
         }
-        println!("Best value: {best_value}, Best index: {best_index}");
+        vec.sort_by_key(|v| v.calories);
+        vec.reverse();
+        let total = vec[0].calories + vec[1].calories + vec[2].calories;
+        println!("Best value: {}, Best index: {}", vec[0].calories, vec[0].index);
+        println!("Top 3 total: {total}");
     }
 }
 
@@ -48,6 +48,11 @@ fn read_lines<P>(filename: P) -> io::Result<io::Lines<io::BufReader<File>>>
 where P: AsRef<Path>, {
     let file = File::open(filename)?;
     Ok(io::BufReader::new(file).lines())
+}
+
+struct Elf {
+    index: u32,
+    calories: u32,
 }
 
 struct Config {

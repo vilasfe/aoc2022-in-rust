@@ -1,2 +1,2 @@
 [workspace]
-members = ["day1calorie",]
+members = ["day1calorie","day2rps"]

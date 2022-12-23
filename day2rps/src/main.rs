@@ -22,6 +22,7 @@ fn main() {
     println!("Reading file {}", config.file_path);
 
     let mut score = 0;
+    let mut decoded_score = 0;
 
     if let Ok(lines) = read_lines(config.file_path) {
         for line in lines {
@@ -30,10 +31,14 @@ fn main() {
                 let v: Vec<&str> = l.split(' ').collect();
                 score += score_play(v[1]).unwrap();
                 score += score_outcome(v[0], v[1]).unwrap();
+                let decoded = decode_strat(v[0], v[1]).unwrap();
+                decoded_score += score_play(&decoded).unwrap();
+                decoded_score += score_outcome(v[0], &decoded).unwrap();
             }
         }
         // Print results
         println!("Strategy score: {}", score);
+        println!("Decoded Strategy score: {}", decoded_score);
     }
 }
 
@@ -54,6 +59,56 @@ impl Config {
         }
         let file_path = args[1].clone();
         Ok(Config { file_path })
+    }
+}
+
+fn decode_strat(input: &str, strat: &str) -> Result<String, &'static str> {
+    // Strategy:
+    // X = should lose
+    // Y = should draw
+    // Z = should win
+
+    // Inputs:
+    // A = Rock
+    // B = Paper
+    // C = Scissors
+
+    // Play:
+    // X = Rock
+    // Y = Paper
+    // Z = Scissors
+    if input == "A" {
+        if strat == "X" {
+            Ok("Z".to_string())
+        } else if strat == "Y" {
+            Ok("X".to_string())
+        } else if strat == "Z" {
+            Ok("Y".to_string())
+        } else {
+            return Err("Unknown strat");
+        }
+    } else if input == "B" {
+        if strat == "X" {
+            Ok("X".to_string())
+        } else if strat == "Y" {
+            Ok("Y".to_string())
+        } else if strat == "Z" {
+            Ok("Z".to_string())
+        } else {
+            return Err("Unknown strat");
+        }
+    } else if input == "C" {
+        if strat == "X" {
+            Ok("Y".to_string())
+        } else if strat == "Y" {
+            Ok("Z".to_string())
+        } else if strat == "Z" {
+            Ok("X".to_string())
+        } else {
+            return Err("Unknown strat");
+        }
+    } else {
+        return Err("Unknown input");
     }
 }
 

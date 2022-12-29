@@ -1,2 +1,2 @@
 [workspace]
-members = ["day1calorie","day2rps","day3knapsack","day4cleanup","day5supply","day6comms","day7terminal","day8treehouse","day9rope","day10crt","day11monkey","day12hill","day13order"]
+members = ["day1calorie","day2rps","day3knapsack","day4cleanup","day5supply","day6comms","day7terminal","day8treehouse","day9rope","day10crt","day11monkey","day12hill","day13order","day14sand"]

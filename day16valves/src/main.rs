@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::env;
 use std::fmt;
 use std::fs::File;
@@ -43,39 +44,122 @@ fn main() {
         // Get the distance matrix
         let cave_routes = cave_map.floyd_warshall();
 
+        // Problem 1 init
+        // let time_bound = 30;
+        // let helpers = 0;
+
+        // Problem 2 init
+        let time_bound = 26;
+        let helpers = 1;
+
         // Traverse the graph
-        let mut curr_node = find_node_by_name(&cave_map, &"AA".to_string()).expect("Must start at node AA");
-        let mut total_flow = 0;
+        let curr_node = find_node_by_name(&cave_map, &"AA".to_string()).expect("Must start at node AA");
 
-        for time in (1..=30).rev() {
-            println!("== Minute {} ==", 31-time);
-            println!("{} valves are open", count_open_valves(&cave_map));
+        let starting_state = State{
+            current_idx: curr_node,
+            opened_valves: Vec::new(),
+            time_elapsed: 0,
+            total_flow: 0,
+            helpers: helpers,
+        };
 
-            let current_flow = calculate_current_flow(&cave_map);
-            println!("Current flow is {}", current_flow);
-            total_flow += current_flow;
+        // Print results
+        let final_val = solve(starting_state, time_bound, &cave_map, &cave_routes);
+        println!("Total flow was {}", final_val);
+    }
+}
 
-            let next_node = select_next_move(&cave_map, &cave_routes, curr_node, time);
+fn solve(starting_state: State, time_bound: u32, cave_map: &Graph<Valve>, cave_routes: &FloydWarshallResult) -> u32 {
+    let mut flowing_valves = 0;
+    for v in &cave_map.nodes {
+        if v.data.flow_rate > 0 {
+            flowing_valves += 1;
+        }
+    }
 
-            if curr_node == next_node {
-                cave_map.nodes[curr_node].data.is_open = true;
-                println!("You open valve {}", cave_map.nodes[curr_node].data.name);
-            } else {
-                let available_flow;
-                if cave_map.nodes[next_node].data.is_open {
-                    available_flow = 0;
-                } else {
-                    available_flow = cave_map.nodes[next_node].data.flow_rate;
+    let mut total_max_flow = 0;
+
+    let mut queue: VecDeque<State> = VecDeque::new();
+
+    queue.push_back(starting_state);
+
+    while let Some(eval_state) = queue.pop_front() {
+
+        // println!("Evaluating state from valve {} at time {} with flow so far {}", cave_map.nodes[eval_state.current_idx].data.name, eval_state.time_elapsed, eval_state.total_flow);
+        let open_names: Vec<&String> = eval_state.opened_valves.iter().map(|i| &cave_map.nodes[*i].data.name).collect();
+        // println!("Opened valves {:?}", open_names);
+
+        let mut updated_flow = 0;
+        if eval_state.helpers > 0 {
+            let mut helper_state = eval_state.clone();
+            helper_state.current_idx = find_node_by_name(&cave_map, &"AA".to_string()).expect("Must start at node AA");
+            helper_state.opened_valves.clear();
+            helper_state.time_elapsed = 0;
+            helper_state.total_flow = 0;
+            helper_state.helpers -= 1;
+
+            let mut helper_cave = (*cave_map).clone();
+            for v in helper_cave.nodes.iter_mut() {
+                if eval_state.opened_valves.contains(&v.index) {
+                    v.data.flow_rate = 0;
                 }
-                println!("You move to valve {} with optional flow of {}", cave_map.nodes[next_node].data.name, available_flow);
-                curr_node = next_node;
             }
-            println!("");
 
+            let helper_flow = solve(helper_state, time_bound, &helper_cave, cave_routes);
+            // println!("Helper flow was {}", helper_flow);
+            updated_flow += helper_flow;
         }
 
-        println!("Total flow was {}", total_flow);
+        let time_to_go: u32;
+        if eval_state.time_elapsed >= time_bound {
+            time_to_go = 0;
+        } else {
+            time_to_go = time_bound - eval_state.time_elapsed;
+        }
+
+        // Figure out the best flow if we don't move and our helpers do all the work
+        let end_val = stay_until_end(time_to_go, eval_state.total_flow, &eval_state.opened_valves, &cave_map);
+        // println!("Ending flow from time {} projected to be {}+{}={}", eval_state.time_elapsed, updated_flow, end_val, updated_flow + end_val);
+        total_max_flow = total_max_flow.max(updated_flow + end_val);
+
+        // if all valves are open or we ran out the clock
+        if eval_state.opened_valves.len() == flowing_valves || eval_state.time_elapsed >= time_bound {
+            // the cut part of the branch-and-cut if we have no reason
+            // to move
+            continue;
+        }
+
+        // Add in a potential state for all remaining unopened valves
+        // because we really just have to enumerate the TSP here
+        for v in &cave_map.nodes {
+            if v.data.flow_rate > 0 && ! eval_state.opened_valves.contains(&v.index) {
+                // Get the distance plus the opening time
+                let cost = &cave_routes.cost_matrix[&(eval_state.current_idx, v.index)] + 1;
+                let new_elapsed = eval_state.time_elapsed + cost as u32;
+
+                // If we bust the time limit, then just run out the clock
+                if new_elapsed >= time_bound {
+                    continue;
+                }
+
+                // We're still here so make a new state and push it into
+                // the BFS queue for future evaluation
+                let new_flow: u32 = eval_state.opened_valves.iter().map(|i| &cave_map.nodes[*i].data.flow_rate).sum();
+                let new_total_flow = eval_state.total_flow + (new_flow * cost as u32);
+                let mut new_opened = eval_state.opened_valves.clone();
+                new_opened.push(v.index);
+
+                queue.push_back(State {
+                    current_idx: v.index,
+                    opened_valves: new_opened,
+                    time_elapsed: new_elapsed,
+                    total_flow: new_total_flow,
+                    helpers: eval_state.helpers,
+                });
+            }
+        }
     }
+    return total_max_flow;
 }
 
 fn read_lines<P>(filename: P) -> io::Result<io::Lines<io::BufReader<File>>>
@@ -98,6 +182,7 @@ impl Config {
     }
 }
 
+#[derive(Clone)]
 struct Valve {
     name: String,
     flow_rate: u32,
@@ -119,89 +204,19 @@ fn find_node_by_name(g: &Graph<Valve>, name: &String) -> Option<usize> {
     None
 }
 
-fn count_open_valves(g: &Graph<Valve>) -> usize {
-    let mut open = 0;
-
-    for n in &g.nodes {
-        if n.data.is_open {
-            open += 1;
-        }
-    }
-
-    return open;
+// #[derive(Debug, Hash, PartialEq, Eq, Clone)]
+#[derive(Clone)]
+struct State {
+    opened_valves: Vec<usize>,
+    current_idx: usize,
+    time_elapsed: u32,
+    total_flow: u32,
+    helpers: u32,
 }
 
-fn calculate_current_flow(g: &Graph<Valve>) -> u32 {
-    let mut total = 0;
-
-    for n in &g.nodes {
-        if n.data.is_open {
-            total += n.data.flow_rate;
-        }
-    }
-
-    return total;
-}
-
-fn select_next_move(g: &Graph<Valve>, dist: &FloydWarshallResult, idx: usize, time_to_go: usize) -> usize {
-    let mut new_idx = idx;
-    let mut max_val = 0;
-
-    if ! g.nodes[idx].data.is_open {
-        max_val = g.nodes[idx].data.flow_rate * time_to_go as u32;
-    }
-
-    // if we can open the current valve, then we should
-    if ! g.nodes[idx].data.is_open && g.nodes[idx].data.flow_rate > 0 {
-        return new_idx;
-    }
-
-    let mut values: Vec<u32> = Vec::new();
-
-    for _ in &g.nodes {
-        values.push(0);
-    }
-
-    for n in &g.nodes {
-        let n_idx = n.index;
-        if ! n.data.is_open {
-            // println!("Comparing {} to {}", n.data.flow_rate, dist[&(idx, n_idx)]);
-
-            if n.data.flow_rate > dist.cost_matrix[&(idx, n_idx)] as u32 {
-                // values[n_idx] = n.data.flow_rate - dist.cost_matrix[&(idx, n_idx)] as u32;
-                values[n_idx] = (n.data.flow_rate - dist.cost_matrix[&(idx, n_idx)] as u32) * time_to_go as u32;
-                // if values[n_idx] > max_val {
-                //     new_idx = n_idx;
-                //     max_val = values[n_idx];
-                // }
-            }
-        }
-    }
-
-    println!("{:?}", values);
-
-    // See if we can move to a neighboring valve
-    /*
-    for n in &g.nodes[idx].neighbors {
-        if values[*n] > max_val {
-            new_idx = *n;
-            max_val = values[*n];
-        }
-    }
-    */
-
-    // if no neighbors, then just pick the largest value
-    if new_idx == idx {
-        for (i, v) in values.iter().enumerate() {
-            if v > &max_val {
-                new_idx = i;
-                max_val = *v;
-            }
-        }
-        // Get the next step towards that location
-        new_idx = dist.next_matrix[&(idx, new_idx)];
-    }
-
-    return new_idx;
+fn stay_until_end(time_to_go: u32, total_so_far: u32, opened_valves: &Vec<usize>, game_world: &Graph<Valve>) -> u32 {
+    // calculate new flow scenario
+    let new_flow: u32 = opened_valves.iter().map(|i| &game_world.nodes[*i].data.flow_rate).sum();
+    return total_so_far + time_to_go * new_flow;
 }
 

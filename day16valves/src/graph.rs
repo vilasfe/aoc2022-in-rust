@@ -13,7 +13,7 @@ pub struct Graph<T> {
     pub nodes: Vec<GraphNode<T>>,
 }
 
-impl<T> GraphNode<T> {
+impl<T: Clone> GraphNode<T> {
     pub fn new(data: T) -> GraphNode<T> {
         let new_node = GraphNode{
             neighbors: HashSet::new(),
@@ -22,6 +22,14 @@ impl<T> GraphNode<T> {
         };
         return new_node;
     }
+
+    fn clone(&self) -> GraphNode<T> {
+        return GraphNode {
+            neighbors: self.neighbors.clone(),
+            index: self.index.clone(),
+            data: self.data.clone(),
+        };
+    }
 }
 
 pub struct FloydWarshallResult {
@@ -29,12 +37,22 @@ pub struct FloydWarshallResult {
     pub next_matrix: HashMap<(usize, usize), usize>,
 }
 
-impl<T: std::fmt::Display> Graph<T> {
+impl<T: std::fmt::Display + Clone> Graph<T> {
     pub fn new() -> Graph<T> {
         let new_graph = Graph{
             nodes: Vec::new(),
         };
         return new_graph;
+    }
+
+    pub fn clone(&self) -> Graph<T> {
+        let mut nodes = Vec::new();
+        for n in &self.nodes {
+            nodes.push(n.clone());
+        }
+        return Graph::<T> {
+            nodes: nodes,
+        };
     }
 
     pub fn add_node(&mut self, contents: T) -> usize {
@@ -117,9 +135,11 @@ impl<T: std::fmt::Display> Graph<T> {
                     let ij = dist_map.get_mut(&(i.index, j.index)).unwrap();
                     if *ij > ik + kj {
                         *ij = ik + kj;
-                        if let Some(neighbor) = next_map.get(&(i.index, k.index)) {
-                            next_map.insert((i.index, j.index), *neighbor);
+                        let neighbor;
+                        {
+                            neighbor = *next_map.get(&(i.index, k.index)).expect("Not connected");
                         }
+                        next_map.insert((i.index, j.index), neighbor);
                     }
                 }
             }

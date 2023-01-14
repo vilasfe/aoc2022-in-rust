@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::env;
 use std::fs::File;
 use std::io::{self, BufRead};
@@ -34,7 +35,6 @@ fn main() {
             }
         }
 
-        let mut shape_type = 0;
         let mut game_board = GameBoard::new();
         let mut wind_index = 0;
 
@@ -42,58 +42,65 @@ fn main() {
         println!("");
 
         // Play game
-        let max_iter = 2022;
+        // let max_iter = 2022;
+        let max_iter = 1_000_000_000_000;
+        let mut shape_type = 0;
+        let mut cycle_finder: HashMap<CycleFinderKey, CycleFinderValue> = HashMap::new();
         for i_turn in 0..max_iter {
         // for i_turn in 0..10 {
-            let current_shape: Shape;
-            match shape_type {
-                0 => current_shape = Shape::create_horiz(),
-                1 => current_shape = Shape::create_cross(),
-                2 => current_shape = Shape::create_angle(),
-                3 => current_shape = Shape::create_vert(),
-                4 => current_shape = Shape::create_square(),
-                _ => process::exit(1),
-            }
+            let current_shape: Shape = Shape::get_next_shape(&mut shape_type);
 
-            let mut fixed = false;
-            let mut shape_bottom = game_board.current_top + 3;
-            let mut shape_left = 3;
+            game_board.drop_shape(&current_shape, &wind, &mut wind_index);
 
-            while ! fixed {
-
-                // println!("Attempting to move {} because of wind", wind[wind_index]);
-                if ! game_board.collides(&current_shape, (shape_left + wind[wind_index]).try_into().unwrap(), shape_bottom) {
-                    // println!("Moving {} because of wind", wind[wind_index]);
-                    shape_left += wind[wind_index];
-                } else {
-                    // println!("Wind collision at {}, {}", shape_left, shape_bottom);
-                }
-
-                // Check for moving onto something below
-                if game_board.collides(&current_shape, shape_left.try_into().unwrap(), shape_bottom - 1) {
-                    fixed = true;
-                    game_board.add_shape(&current_shape, shape_left.try_into().unwrap(), shape_bottom);
-                } else {
-                    shape_bottom -= 1;
-                }
-
-                wind_index = (wind_index + 1) % wind.len();
-            }
-
-            // Check for a repeat once the wind input has cycled at least once
-            if i_turn >= wind.len() {
-                if game_board.cells.row(game_board.current_top-1) == game_board.cells.row(1) {
-                    println!("Maybe a pattern is starting at top = {} and turn = {}", game_board.current_top, i_turn);
-                }
-                // else {
-                //     println!("{:?} != {:?}", game_board.cells.row(game_board.current_top-1), game_board.cells.row(1));
-                // }
-            }
-
-            // Increment the shape
-            shape_type = (shape_type + 1) % 5;
             // game_board.print();
             // println!("");
+
+            // Check the cycle finder for a repeat
+            if game_board.current_top < 5 {
+                continue;
+            }
+            let mut last4 = game_board.cells.row(game_board.current_top -1);
+            last4.append(&mut game_board.cells.row(game_board.current_top -2));
+            last4.append(&mut game_board.cells.row(game_board.current_top -3));
+            last4.append(&mut game_board.cells.row(game_board.current_top -4));
+            let key = CycleFinderKey {
+                shape_num: shape_type,
+                wind_num: wind_index,
+                last4: last4,
+            };
+
+            if i_turn > wind.len() {
+                if let Some(entry) = cycle_finder.get(&key) {
+                    let delta_height = game_board.current_top - 1 - entry.height;
+                    let delta_turns = i_turn - entry.drops + 1;
+                    println!("Currently at height {} after {} drops", game_board.current_top - 1, i_turn);
+                    println!("Found match at height {} and drops {}", entry.height, entry.drops);
+                    println!("Increase of {} rows for every {} drops", delta_height, delta_turns);
+                    let remaining_turns = max_iter - entry.drops;
+                    let div = remaining_turns / delta_turns;
+                    let mmod = remaining_turns % delta_turns;
+                    let predicted_top = entry.height + delta_height * div;
+                    println!("Top will be {} after {} more turns", predicted_top, remaining_turns);
+                    println!("With {} drops left over for a total of {}", mmod, remaining_turns);
+                    println!("div = {}, mmod = {}", div, mmod);
+                    // Since we're bailing out anyway, go ahead and drop the rest
+                    let old_top = game_board.current_top - 1;
+                    for _i_mod_turn in 0..mmod {
+                        let mod_shape: Shape = Shape::get_next_shape(&mut shape_type);
+                        game_board.drop_shape(&mod_shape, &wind, &mut wind_index);
+                    }
+
+                    println!("Leftover shapes yield {} additional height", game_board.current_top - 1 -old_top);
+
+                    println!("So the actual predicted total is {}", predicted_top + game_board.current_top - 1 - old_top);
+
+                    break;
+                } else {
+                    cycle_finder.insert(key, CycleFinderValue{ height: game_board.current_top - 1, drops: i_turn + 1 });
+                }
+            } else {
+                cycle_finder.insert(key, CycleFinderValue{ height: game_board.current_top - 1, drops: i_turn + 1 });
+            }
         }
 
         // Print results
@@ -121,11 +128,38 @@ impl Config {
     }
 }
 
+#[derive(Eq, Hash, PartialEq)]
+struct CycleFinderKey {
+    shape_num: usize,
+    wind_num: usize,
+    last4: Vec<char>,
+}
+
+struct CycleFinderValue {
+    height: usize,
+    drops: usize,
+}
+
 struct Shape {
     cells: Matrix<char>,
 }
 
 impl Shape {
+    fn get_next_shape(shape_type: &mut usize) -> Shape {
+        let current_shape: Shape;
+        match shape_type {
+            0 => current_shape = Shape::create_horiz(),
+            1 => current_shape = Shape::create_cross(),
+            2 => current_shape = Shape::create_angle(),
+            3 => current_shape = Shape::create_vert(),
+            4 => current_shape = Shape::create_square(),
+            _ => process::exit(1),
+        }
+        // Increment the shape
+        *shape_type = (*shape_type + 1) % 5;
+        return current_shape;
+    }
+
     fn create_horiz() -> Shape {
         let mut cells: Matrix<char> = Matrix::new();
         cells.add_row("####".chars().collect());
@@ -182,17 +216,43 @@ impl GameBoard {
         return GameBoard{ cells: cells, current_top: 1 };
     }
 
+    fn drop_shape(&mut self, shape: &Shape, wind: &Vec<i32>, wind_idx: &mut usize) {
+        let mut fixed = false;
+        let mut shape_bottom = self.current_top + 3;
+        let mut shape_left = 3;
+
+        while ! fixed {
+            // println!("Attempting to move {} because of wind", wind[wind_idx]);
+            if ! self.collides(&shape, (shape_left + wind[*wind_idx]).try_into().unwrap(), shape_bottom) {
+                // println!("Moving {} because of wind", wind[wind_index]);
+                shape_left += wind[*wind_idx];
+            } else {
+                // println!("Wind collision at {}, {}", shape_left, shape_bottom);
+            }
+
+            // Check for moving onto something below
+            if self.collides(&shape, shape_left.try_into().unwrap(), shape_bottom - 1) {
+                fixed = true;
+                self.add_shape(&shape, shape_left.try_into().unwrap(), shape_bottom);
+            } else {
+                shape_bottom -= 1;
+            }
+            *wind_idx = (*wind_idx + 1) % wind.len();
+        }
+
+    }
+
     fn add_shape(&mut self, shape: &Shape, left: usize, bottom: usize) {
         while self.cells.y_size - 8 < shape.cells.y_size + bottom {
             // println!("Adding a row");
-            &self.cells.add_row("|.......|".chars().collect());
+            let _ = &self.cells.add_row("|.......|".chars().collect());
             // println!("y_size = {}", self.cells.y_size);
         }
 
         for x in 0..shape.cells.x_size {
             for y in 0..shape.cells.y_size {
                 if shape.cells.get(x, y) == '#' {
-                    &self.cells.set(x + left, y + bottom, '#');
+                    let _ = &self.cells.set(x + left, y + bottom, '#');
                 }
             }
         }

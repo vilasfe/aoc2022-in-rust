@@ -116,31 +116,42 @@ fn main() {
 
                     // see if this node touches a bubble
                     let mut found = false;
-                    let mut found_idx = 0;
+                    let mut found_idx = Vec::new();
                     for (b_idx, b) in bubbles.iter().enumerate() {
                         for n in &b.nodes {
                             if tmp_cube.touching(&n.data) {
                                 found = true;
-                                found_idx = b_idx;
-                                break;
+                                found_idx.push(b_idx);
                             }
                         }
                     }
+
+                    // If we found it in touching multiple bubbles, then add
+                    // it to the first one and combine them all into one
+                    // leaving the first one and clearing the later ones
                     if found {
-                        let new_cube_idx = bubbles[found_idx].add_node(tmp_cube);
+                        let new_cube_idx = bubbles[found_idx[0]].add_node(tmp_cube);
 
                         let mut touching_list = Vec::new();
 
-                        for n in &bubbles[found_idx].nodes {
-                            if bubbles[found_idx].nodes[new_cube_idx].data.touching(&n.data) {
+                        for n in &bubbles[found_idx[0]].nodes {
+                            if bubbles[found_idx[0]].nodes[new_cube_idx].data.touching(&n.data) {
                                 touching_list.push(n.index);
                             }
                         }
 
                         for n_idx in &touching_list {
-                            bubbles[found_idx].connect(*n_idx, new_cube_idx);
-                            bubbles[found_idx].connect(new_cube_idx, *n_idx);
+                            bubbles[found_idx[0]].connect(*n_idx, new_cube_idx);
+                            bubbles[found_idx[0]].connect(new_cube_idx, *n_idx);
                         }
+
+                        if found_idx.len() > 1 {
+                            for f in 1..found_idx.len() {
+                                combine_graphs(&mut bubbles, found_idx[0], found_idx[f]);
+                                bubbles[found_idx[f]].nodes.clear();
+                            }
+                        }
+
                         break;
                     }
 
@@ -243,5 +254,31 @@ impl fmt::Display for Cube {
         write!(f, "x={} y={} z={}", self.x, self.y, self.z)
     }
 
+}
+
+fn combine_graphs(bubbles: &mut Vec<Graph<Cube>>, left: usize, right: usize) {
+    // Copy the nodes to a temp variable to allow borrowing
+    let rt: Graph<Cube> = bubbles[right].clone();
+    for n in rt.nodes {
+        // Add the node
+        let new_idx = bubbles[left].add_node(n.data);
+
+        // Check the neighbors
+        let mut touching_list = Vec::new();
+
+        {
+            for n in &bubbles[left].nodes {
+                if bubbles[left].nodes[new_idx].data.touching(&n.data) {
+                    touching_list.push(n.index);
+                }
+            }
+        }
+
+        for n_idx in &touching_list {
+            bubbles[left].connect(*n_idx, new_idx);
+            bubbles[left].connect(new_idx, *n_idx);
+        }
+    }
+    bubbles[right].nodes.clear();
 }
 

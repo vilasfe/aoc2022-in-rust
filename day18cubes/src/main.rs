@@ -105,92 +105,146 @@ fn main() {
         // now actually iterate
         for x in min_x..=max_x {
             for y in min_y..=max_y {
-                for z in min_z..=max_z {
+                'cubeloop: for z in min_z..=max_z {
                     let tmp_cube = Cube{ x:x, y:y, z:z };
                     if seen.contains(&tmp_cube) {
-                        continue;
+                        continue 'cubeloop;
                     }
 
                     // mark the node as visited
                     seen.insert(tmp_cube);
 
-                    // see if this node touches a bubble
                     let mut found = false;
-                    let mut found_idx = Vec::new();
-                    for (b_idx, b) in bubbles.iter().enumerate() {
-                        for n in &b.nodes {
+                    // see if this node belongs outside
+                    // println!("Testing {}", tmp_cube);
+                    if tmp_cube.x == min_x || tmp_cube.x == max_x ||
+                       tmp_cube.y == min_y || tmp_cube.y == max_y ||
+                       tmp_cube.z == min_z || tmp_cube.z == max_z {
+                           found = true;
+                    }
+
+                    // Check if this is touching a node in the outside
+                    if ! found {
+                        for n in &outside.nodes {
                             if tmp_cube.touching(&n.data) {
                                 found = true;
-                                found_idx.push(b_idx);
+                                break;
                             }
                         }
                     }
 
-                    // If we found it in touching multiple bubbles, then add
-                    // it to the first one and combine them all into one
-                    // leaving the first one and clearing the later ones
                     if found {
-                        let new_cube_idx = bubbles[found_idx[0]].add_node(tmp_cube);
+                        // println!("Cube is outside");
+                        outside.add_node(tmp_cube);
+                        continue 'cubeloop;
+                    }
+
+                    // see if this node touches a bubble
+                    let mut found_idx = 0;
+                    'foundbubble: for (b_idx, b) in bubbles.iter().enumerate() {
+                        for n in &b.nodes {
+                            if tmp_cube.touching(&n.data) {
+                                found = true;
+                                found_idx = b_idx;
+                                break 'foundbubble;
+                            }
+                        }
+                    }
+
+                    if found {
+                        let new_cube_idx = bubbles[found_idx].add_node(tmp_cube);
 
                         let mut touching_list = Vec::new();
 
-                        for n in &bubbles[found_idx[0]].nodes {
-                            if bubbles[found_idx[0]].nodes[new_cube_idx].data.touching(&n.data) {
+                        for n in &bubbles[found_idx].nodes {
+                            if bubbles[found_idx].nodes[new_cube_idx].data.touching(&n.data) {
                                 touching_list.push(n.index);
                             }
                         }
 
                         for n_idx in &touching_list {
-                            bubbles[found_idx[0]].connect(*n_idx, new_cube_idx);
-                            bubbles[found_idx[0]].connect(new_cube_idx, *n_idx);
+                            bubbles[found_idx].connect(*n_idx, new_cube_idx);
+                            bubbles[found_idx].connect(new_cube_idx, *n_idx);
                         }
-
-                        if found_idx.len() > 1 {
-                            for f in 1..found_idx.len() {
-                                combine_graphs(&mut bubbles, found_idx[0], found_idx[f]);
-                                bubbles[found_idx[f]].nodes.clear();
-                            }
-                        }
-
-                        break;
+                        continue 'cubeloop;
                     }
 
-                    // see if this node belongs outside
-                    for n in &outside.nodes {
-                        if tmp_cube.touching(&n.data) {
-                            found = true;
-                            break;
-                        }
-                    }
 
-                    if found {
-                        outside.add_node(tmp_cube);
-                        continue;
-                    }
-
-                    // this is a new bubble or the first entry in the outside
                     if ! found {
-                        if tmp_cube.x == min_x || tmp_cube.x == max_x || tmp_cube.y == min_y || tmp_cube.y == max_y || tmp_cube.z == min_z || tmp_cube.z == max_z {
-                            outside.add_node(tmp_cube);
-                        } else {
-                            let mut new_bubble: Graph<Cube> = Graph::new();
-                            new_bubble.add_node(tmp_cube);
-                            bubbles.push(new_bubble);
-                        }
+                        // this is a new bubble
+                        println!("Starting new bubble from cube {}", tmp_cube);
+                        let mut new_bubble: Graph<Cube> = Graph::new();
+                        new_bubble.add_node(tmp_cube);
+                        bubbles.push(new_bubble);
                     }
                 }
             }
         }
 
-        // now that we have the bubbles, count their surface area
-        let mut bubble_area = 0;
+        // see if we should combine more bubbles
+        println!("Checking for additional adjacent bubbles");
+        'adjacentbubbles: loop {
+            let mut combined = false;
+            for b1 in 0..bubbles.len()-1 {
+                if bubbles[b1].nodes.len() > 0 {
+                    let mut to_combine = Vec::new();
+                    for b2 in b1+1..bubbles.len() {
+                        if bubbles[b2].nodes.len() > 0 {
+                            if are_graphs_adjacent(&bubbles[b1], &bubbles[b2]) {
+                                to_combine.push(b2);
+                            }
+                        }
+                    }
+                    for g in to_combine {
+                        combined = true;
+                        combine_graphs(&mut bubbles, b1, g);
+                    }
+                }
+            }
+            if ! combined {
+                break 'adjacentbubbles;
+            }
+        }
+
+        // Check for bad graphs
         for b in &bubbles {
+            if b.nodes.len() > 1 && b.has_duplicate_nodes() {
+                println!("Found Graph with duplicate nodes");
+            }
+        }
+
+        // Remove any bubbles that are touching the outside, so not really bubbles
+        println!("Checking for outside bubbles");
+        for b_idx in 0..bubbles.len() {
+            if are_graphs_adjacent(&outside, &bubbles[b_idx]) {
+                println!("Bubble {} was really outside", b_idx);
+                outside.nodes.append(&mut bubbles[b_idx].nodes);
+                bubbles[b_idx].nodes.clear();
+            }
+        }
+
+        println!("Trying a second time to find outside bubbles");
+
+        // Twice for good measure
+        for b_idx in 0..bubbles.len() {
+            if are_graphs_adjacent(&outside, &bubbles[b_idx]) {
+                println!("Bubble {} was really outside", b_idx);
+                outside.nodes.append(&mut bubbles[b_idx].nodes);
+                bubbles[b_idx].nodes.clear();
+            }
+        }
+
+        // now that we have the bubbles, count their surface area
+        println!("Counting surface area");
+        let mut bubble_area = 0;
+        for (b_idx, b) in bubbles.iter().enumerate() {
             let vertices = b.nodes.len();
             let mut edges_2 = 0;
             for n in &b.nodes {
                 edges_2 += n.neighbors.len();
             }
             bubble_area += vertices * 6 - edges_2;
+            println!("Added {} area from bubble {}", vertices * 6 - edges_2, b_idx);
         }
 
         println!("Found {} bubbles with a total area of {}", bubbles.len(), bubble_area);
@@ -256,7 +310,21 @@ impl fmt::Display for Cube {
 
 }
 
+fn are_graphs_adjacent(left: &Graph<Cube>, right: &Graph<Cube>) -> bool {
+    for n1 in &left.nodes {
+        for n2 in &right.nodes {
+            if n1.data.touching(&n2.data) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn combine_graphs(bubbles: &mut Vec<Graph<Cube>>, left: usize, right: usize) {
+    println!("Combining graphs {}({}) and {}({})",
+             left, bubbles[left].nodes.len(),
+             right, bubbles[right].nodes.len());
     // Copy the nodes to a temp variable to allow borrowing
     let rt: Graph<Cube> = bubbles[right].clone();
     for n in rt.nodes {
@@ -265,7 +333,6 @@ fn combine_graphs(bubbles: &mut Vec<Graph<Cube>>, left: usize, right: usize) {
 
         // Check the neighbors
         let mut touching_list = Vec::new();
-
         {
             for n in &bubbles[left].nodes {
                 if bubbles[left].nodes[new_idx].data.touching(&n.data) {
@@ -279,6 +346,6 @@ fn combine_graphs(bubbles: &mut Vec<Graph<Cube>>, left: usize, right: usize) {
             bubbles[left].connect(new_idx, *n_idx);
         }
     }
+    println!("New size of {} is {}", left, bubbles[left].nodes.len());
     bubbles[right].nodes.clear();
 }
-

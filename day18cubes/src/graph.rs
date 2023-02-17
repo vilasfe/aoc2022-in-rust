@@ -37,7 +37,7 @@ pub struct FloydWarshallResult {
     pub next_matrix: HashMap<(usize, usize), usize>,
 }
 
-impl<T: std::fmt::Display + Clone> Graph<T> {
+impl<T: std::fmt::Display + Clone + std::cmp::PartialEq> Graph<T> {
     pub fn new() -> Graph<T> {
         let new_graph = Graph{
             nodes: Vec::new(),
@@ -146,6 +146,17 @@ impl<T: std::fmt::Display + Clone> Graph<T> {
         }
 
         return FloydWarshallResult{ cost_matrix: dist_map, next_matrix: next_map };
+    }
+
+    pub fn has_duplicate_nodes(&self) -> bool {
+        for n1 in 0..self.nodes.len()-1 {
+            for n2 in n1+1..self.nodes.len() {
+                if &self.nodes[n1].data == &self.nodes[n2].data {
+                    return true;
+                }
+            }
+        }
+        false
     }
 }
 

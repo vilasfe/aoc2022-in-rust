@@ -30,11 +30,11 @@ fn main() {
         }
 
         // Part 1
-        let decryption_key = 1;
-        let rounds = 1;
+        // let decryption_key = 1;
+        // let rounds = 1;
         // Part 2
-        // let decryption_key = 811589153;
-        // let rounds = 10;
+        let decryption_key = 811589153;
+        let rounds = 10;
 
         mixed = mixed.iter().map(|m| m * decryption_key).collect();
 

@@ -29,57 +29,8 @@ fn main() {
             order.push(m_idx);
         }
 
-        let mut m_idx = 0;
+        mixing_round(&mut mixed, &mut order);
 
-        for _ in 0..mixed.len() {
-            // find where m_idx is in the order vector
-            let mut to_mix_idx: usize = 0;
-            for (o_idx, o) in order.iter().enumerate() {
-                if o == &m_idx {
-                    to_mix_idx = o_idx;
-                    break;
-                }
-            }
-
-            // "mix" the value in the direction of the sign
-            let mut slots_to_move = mixed[to_mix_idx] + to_mix_idx as i32;
-            while slots_to_move < 0 {
-                slots_to_move = mixed.len() as i32 + slots_to_move - 1;
-            }
-            while slots_to_move > mixed.len().try_into().unwrap() {
-                slots_to_move -= mixed.len() as i32 - 1;
-            }
-            if slots_to_move == 0 {
-                slots_to_move = mixed.len() as i32 - 1;
-            }
-            println!("Moving {} to slot {}", mixed[to_mix_idx], slots_to_move);
-
-            slots_to_move = slots_to_move - to_mix_idx as i32;
-
-            println!("Moving {} by {} slots", mixed[to_mix_idx], slots_to_move);
-
-            if slots_to_move > 0 {
-                let mut moving_idx = to_mix_idx;
-                for _ in 0..slots_to_move {
-                    swap_right(moving_idx, &mut mixed, &mut order);
-                    moving_idx += 1;
-                }
-            } else {
-                let mut moving_idx = to_mix_idx;
-                for _ in (0..-slots_to_move).rev() {
-                    swap_left(moving_idx, &mut mixed, &mut order);
-                    moving_idx -= 1;
-                }
-            }
-
-            println!("Mixed sequence: {:?}", mixed);
-
-            // goto the next element to mix
-            m_idx += 1;
-            if m_idx >= mixed.len() {
-                m_idx = 0;
-            }
-        }
         // now loop around until we find a 0
         let mut zero_idx = 0;
         for (m_idx, m) in mixed.iter().enumerate() {
@@ -124,6 +75,60 @@ impl Config {
         }
         let file_path = args[1].clone();
         Ok(Config { file_path })
+    }
+}
+
+fn mixing_round(code: &mut Vec<i32>, next: &mut Vec<usize>) {
+    let mut m_idx = 0;
+
+    for _ in 0..code.len() {
+        // find where m_idx is in the next vector
+        let mut to_mix_idx: usize = 0;
+        for (o_idx, o) in next.iter().enumerate() {
+            if o == &m_idx {
+                to_mix_idx = o_idx;
+                break;
+            }
+        }
+
+        // "mix" the value in the direction of the sign
+        let mut slots_to_move = code[to_mix_idx] + to_mix_idx as i32;
+        while slots_to_move < 0 {
+            slots_to_move = code.len() as i32 + slots_to_move - 1;
+        }
+        while slots_to_move > code.len().try_into().unwrap() {
+            slots_to_move -= code.len() as i32 - 1;
+        }
+        if slots_to_move == 0 {
+            slots_to_move = code.len() as i32 - 1;
+        }
+        println!("Moving {} to slot {}", code[to_mix_idx], slots_to_move);
+
+        slots_to_move = slots_to_move - to_mix_idx as i32;
+
+        println!("Moving {} by {} slots", code[to_mix_idx], slots_to_move);
+
+        if slots_to_move > 0 {
+            let mut moving_idx = to_mix_idx;
+            for _ in 0..slots_to_move {
+                swap_right(moving_idx, code, next);
+                moving_idx += 1;
+            }
+        } else {
+            let mut moving_idx = to_mix_idx;
+            for _ in (0..-slots_to_move).rev() {
+                swap_left(moving_idx, code, next);
+                moving_idx -= 1;
+            }
+        }
+
+        println!("Mixed sequence: {:?}", code);
+
+        // goto the next element to mix
+        m_idx += 1;
+        if m_idx >= code.len() {
+            m_idx = 0;
+        }
     }
 }
 

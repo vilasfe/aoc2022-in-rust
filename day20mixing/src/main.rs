@@ -14,22 +14,34 @@ fn main() {
 
     println!("Reading file {}", config.file_path);
 
-    let mut mixed: Vec<i32> = Vec::new();
+    let mut mixed: Vec<i64> = Vec::new();
     if let Ok(lines) = read_lines(config.file_path) {
         for line in lines {
             if let Ok(l) = line {
                 // Process line
-                mixed.push(l.parse::<i32>().unwrap());
+                mixed.push(l.parse::<i64>().unwrap());
             }
         }
-        println!("Mixed sequence: {:?}", mixed);
+        // println!("Mixed sequence: {:?}", mixed);
 
         let mut order: Vec<usize> = Vec::new();
         for (m_idx, _) in mixed.iter().enumerate() {
             order.push(m_idx);
         }
 
-        mixing_round(&mut mixed, &mut order);
+        // Part 1
+        let decryption_key = 1;
+        let rounds = 1;
+        // Part 2
+        // let decryption_key = 811589153;
+        // let rounds = 10;
+
+        mixed = mixed.iter().map(|m| m * decryption_key).collect();
+
+        for r in 0..rounds {
+            mixing_round(&mut mixed, &mut order);
+            println!("Finished mixing round {}", r);
+        }
 
         // now loop around until we find a 0
         let mut zero_idx = 0;
@@ -41,19 +53,12 @@ fn main() {
         }
         // time to start looping
         let mut result = 0;
-        let mut counter = 0;
-        let mut counter_idx = zero_idx;
-        while counter <= 3000 {
-            if counter == 1000 || counter == 2000 || counter == 3000 {
-                println!("step {} has index {} and value {}", counter, counter_idx, mixed[counter_idx]);
-                result += mixed[counter_idx];
-            }
-            counter += 1;
-            counter_idx += 1;
-            if counter_idx >= mixed.len() {
-                counter_idx = 0;
-            }
+        for counter in vec![1000,2000,3000].iter() {
+            let counter_idx = (zero_idx + counter) % mixed.len();
+            println!("step {} has index {} and value {}", counter, counter_idx, mixed[counter_idx]);
+            result += mixed[counter_idx];
         }
+
         println!("Step 1 result: {}", result);
     }
 }
@@ -78,7 +83,7 @@ impl Config {
     }
 }
 
-fn mixing_round(code: &mut Vec<i32>, next: &mut Vec<usize>) {
+fn mixing_round(code: &mut Vec<i64>, next: &mut Vec<usize>) {
     let mut m_idx = 0;
 
     for _ in 0..code.len() {
@@ -92,21 +97,7 @@ fn mixing_round(code: &mut Vec<i32>, next: &mut Vec<usize>) {
         }
 
         // "mix" the value in the direction of the sign
-        let mut slots_to_move = code[to_mix_idx] + to_mix_idx as i32;
-        while slots_to_move < 0 {
-            slots_to_move = code.len() as i32 + slots_to_move - 1;
-        }
-        while slots_to_move > code.len().try_into().unwrap() {
-            slots_to_move -= code.len() as i32 - 1;
-        }
-        if slots_to_move == 0 {
-            slots_to_move = code.len() as i32 - 1;
-        }
-        println!("Moving {} to slot {}", code[to_mix_idx], slots_to_move);
-
-        slots_to_move = slots_to_move - to_mix_idx as i32;
-
-        println!("Moving {} by {} slots", code[to_mix_idx], slots_to_move);
+        let slots_to_move = calc_slots_to_move(to_mix_idx, code);
 
         if slots_to_move > 0 {
             let mut moving_idx = to_mix_idx;
@@ -122,7 +113,7 @@ fn mixing_round(code: &mut Vec<i32>, next: &mut Vec<usize>) {
             }
         }
 
-        println!("Mixed sequence: {:?}", code);
+        // println!("Mixed sequence: {:?}", code);
 
         // goto the next element to mix
         m_idx += 1;
@@ -132,7 +123,28 @@ fn mixing_round(code: &mut Vec<i32>, next: &mut Vec<usize>) {
     }
 }
 
-fn swap_left(pos: usize, code: &mut Vec<i32>, next: &mut Vec<usize>) {
+fn calc_slots_to_move(val_idx: usize, code: &Vec<i64>) -> i64 {
+    let mut slots_to_move = code[val_idx] + val_idx as i64;
+    // println!("slots_to_move: {}", slots_to_move);
+    slots_to_move = slots_to_move % (code.len() as i64 - 1);
+    while slots_to_move < 0 {
+        slots_to_move = code.len() as i64 + slots_to_move - 1;
+    }
+    while slots_to_move > code.len().try_into().unwrap() {
+        slots_to_move -= code.len() as i64 - 1;
+    }
+    if slots_to_move == 0 {
+        slots_to_move = code.len() as i64 - 1;
+    }
+    // println!("Moving {} to slot {}", code[val_idx], slots_to_move);
+
+    slots_to_move = slots_to_move - val_idx as i64;
+
+    // println!("Moving {} by {} slots", code[val_idx], slots_to_move);
+    return slots_to_move;
+}
+
+fn swap_left(pos: usize, code: &mut Vec<i64>, next: &mut Vec<usize>) {
     let other: usize;
     if pos == 0 {
         other = code.len() - 1;
@@ -149,7 +161,7 @@ fn swap_left(pos: usize, code: &mut Vec<i32>, next: &mut Vec<usize>) {
 }
 
 
-fn swap_right(pos: usize, code: &mut Vec<i32>, next: &mut Vec<usize>) {
+fn swap_right(pos: usize, code: &mut Vec<i64>, next: &mut Vec<usize>) {
     let other: usize;
     if pos == code.len() - 1 {
         other = 0;

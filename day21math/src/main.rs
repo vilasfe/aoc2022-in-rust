@@ -21,7 +21,7 @@ fn main() {
                 // Process line
                 let split_l: Vec<String> = l.split(": ").map(|s| s.to_string()).collect();
                 let mut my_monkey = Monkey::new(split_l[0].to_string());
-                if let Ok(num) = split_l[1].parse::<u64>() {
+                if let Ok(num) = split_l[1].parse::<i64>() {
                     my_monkey.value = Some(num);
                 } else {
                     let split_value: Vec<String> = split_l[1].split(' ').map(|s| s.to_string()).collect();
@@ -43,8 +43,8 @@ fn main() {
         while search_stack.len() > 0 {
             let m = search_stack[search_stack.len() - 1];
             if monkey_list[m].value.is_none() {
-                let mut l_val: Option<u64> = None;
-                let mut r_val: Option<u64> = None;
+                let mut l_val: Option<i64> = None;
+                let mut r_val: Option<i64> = None;
                 if monkey_list[m].left_monkey_name.is_some() {
                     let l = find_node_by_name(monkey_list[m].left_monkey_name.as_ref().unwrap(), &monkey_list);
                     if monkey_list[l].value.is_none() {
@@ -81,6 +81,20 @@ fn main() {
 
         println!("Root node: {:?}", monkey_list[root_node]);
         println!("Total value: {}", monkey_list[root_node].value.unwrap());
+
+        // Now go get the path from "root" to "humn"
+        monkey_list[root_node].opcode = Some("=".to_string());
+        let path_to_humn = find_path_to_node(&"humn".to_string(), &monkey_list, root_node);
+        if path_to_humn.is_some() {
+            println!("Path to humn: {:?}", &path_to_humn.as_ref().unwrap());
+            let mut rev_path: Vec<usize> = path_to_humn.unwrap();
+            rev_path.reverse();
+            println!("Path reversed: {:?}", &rev_path);
+            println!("Human says: {}", calc_adjustment(&rev_path, &monkey_list));
+        } else {
+            println!("NO PATH FOUND");
+        }
+
     }
 }
 
@@ -107,7 +121,7 @@ impl Config {
 #[derive(Debug)]
 struct Monkey {
     name: String,
-    value: Option<u64>,
+    value: Option<i64>,
     left_monkey_name: Option<String>,
     right_monkey_name: Option<String>,
     opcode: Option<String>,
@@ -133,4 +147,77 @@ fn find_node_by_name(name: &String, node_list: &Vec<Monkey>) -> usize {
         }
     }
     return 0;
+}
+
+fn find_path_to_node(name: &String, node_list: &Vec<Monkey>, start_node: usize) -> Option<Vec<usize>> {
+    if &node_list[start_node].name == name {
+        return Some(vec![start_node]);
+    }
+
+    if node_list[start_node].left_monkey_name.is_some() {
+        if let Some(mut vec) = find_path_to_node(name, node_list, find_node_by_name(node_list[start_node].left_monkey_name.as_ref().unwrap(), node_list)) {
+            vec.push(start_node);
+            return Some(vec);
+        }
+    }
+
+    if node_list[start_node].right_monkey_name.is_some() {
+        if let Some(mut vec) = find_path_to_node(name, node_list, find_node_by_name(node_list[start_node].right_monkey_name.as_ref().unwrap(), node_list)) {
+            vec.push(start_node);
+            return Some(vec);
+        }
+    }
+
+    return None
+}
+
+// Start this one with the root node in the path
+fn calc_adjustment(path: &Vec<usize>, node_list: &Vec<Monkey>) -> i64 {
+    let mut correct_value: i64 = 0;
+    for (p_idx, p) in path.iter().enumerate() {
+        // are we left or right?
+        println!("At idx {}", p_idx);
+        if p_idx == path.len() - 1 {
+            return correct_value;
+        }
+        println!("Looking for child {}", &node_list[path[p_idx + 1]].name);
+        if node_list[*p].left_monkey_name.is_some() && &node_list[path[p_idx + 1]].name == node_list[*p].left_monkey_name.as_ref().unwrap() {
+            println!("Going Left to {}", &node_list[path[p_idx + 1]].name);
+            let right_idx = find_node_by_name(node_list[*p].right_monkey_name.as_ref().unwrap(), node_list);
+            let right_val = node_list[right_idx].value.unwrap();
+            if "+" == node_list[*p].opcode.as_ref().unwrap() {
+                correct_value -= right_val;
+            } else if "-" == node_list[*p].opcode.as_ref().unwrap() {
+                // val = L - R (from opcode)
+                correct_value += right_val;
+            } else if "*" == node_list[*p].opcode.as_ref().unwrap() {
+                correct_value /= right_val;
+            } else if "/" == node_list[*p].opcode.as_ref().unwrap() {
+                // val = L / R (from opcode)
+                correct_value *= right_val;
+            } else if "=" == node_list[*p].opcode.as_ref().unwrap() {
+                correct_value = right_val;
+            } else {
+                todo!("Left opcode {}", node_list[*p].opcode.as_ref().unwrap());
+            }
+        } else if node_list[*p].right_monkey_name.is_some() && &node_list[path[p_idx + 1]].name == node_list[*p].right_monkey_name.as_ref().unwrap() {
+            println!("Going Right to {}", &node_list[path[p_idx + 1]].name);
+            let left_idx = find_node_by_name(node_list[*p].left_monkey_name.as_ref().unwrap(), node_list);
+            let left_val = node_list[left_idx].value.unwrap();
+            if "+" == node_list[*p].opcode.as_ref().unwrap() {
+                correct_value -= left_val;
+            } else if "-" == node_list[*p].opcode.as_ref().unwrap() {
+                // val = L - R (from opcode)
+                // So R = L - new
+                correct_value = left_val - correct_value; // TODO: This probably isn't right
+            } else if "*" == node_list[*p].opcode.as_ref().unwrap() {
+                correct_value /= left_val;
+            } else {
+                todo!("Right opcode {}", node_list[*p].opcode.as_ref().unwrap());
+            }
+        } else {
+            println!("No children");
+        }
+    }
+    return correct_value;
 }
